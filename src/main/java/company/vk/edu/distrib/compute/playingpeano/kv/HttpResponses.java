@@ -11,6 +11,7 @@ final class HttpResponses {
     static final int STATUS_BAD_REQUEST = 400;
     static final int STATUS_NOT_FOUND = 404;
     static final int STATUS_METHOD_NOT_ALLOWED = 405;
+    static final int STATUS_PAYLOAD_TOO_LARGE = 413;
     static final int STATUS_SERVER_ERROR = 500;
     static final int STATUS_UNAVAILABLE = 503;
 

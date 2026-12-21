@@ -13,6 +13,7 @@ final class RequestCoordinator {
     private static final String PUT_METHOD = "PUT";
     private static final String DELETE_METHOD = "DELETE";
     private static final String ALLOWED_ENTITY_METHODS = "GET, PUT, DELETE";
+    private static final int MAX_VALUE_SIZE = 1024 * 1024;
     private static final byte[] EMPTY_VALUE = new byte[0];
 
     private final int localPort;
@@ -48,7 +49,11 @@ final class RequestCoordinator {
         switch (exchange.getRequestMethod()) {
             case GET_METHOD -> HttpResponses.sendValue(exchange, dao.get(key));
             case PUT_METHOD -> {
-                dao.upsert(key, exchange.getRequestBody().readAllBytes());
+                byte @Nullable [] value = readRequestValue(exchange);
+                if (value == null) {
+                    return;
+                }
+                dao.upsert(key, value);
                 HttpResponses.sendEmpty(exchange, HttpResponses.STATUS_CREATED);
             }
             case DELETE_METHOD -> {
@@ -83,7 +88,10 @@ final class RequestCoordinator {
         int ack,
         ClusterTopology topology
     ) throws IOException {
-        byte[] value = exchange.getRequestBody().readAllBytes();
+        byte @Nullable [] value = readRequestValue(exchange);
+        if (value == null) {
+            return;
+        }
         int confirmed = countWriteAcks(key, topology, value, false, ack);
         HttpResponses.sendEmpty(
             exchange,
@@ -166,6 +174,15 @@ final class RequestCoordinator {
         } catch (IOException exception) {
             return false;
         }
+    }
+
+    private static byte @Nullable [] readRequestValue(HttpExchange exchange) throws IOException {
+        byte[] value = exchange.getRequestBody().readNBytes(MAX_VALUE_SIZE + 1);
+        if (value.length > MAX_VALUE_SIZE) {
+            HttpResponses.sendEmpty(exchange, HttpResponses.STATUS_PAYLOAD_TOO_LARGE);
+            return null;
+        }
+        return value;
     }
 
     private static boolean isReplicaRequest(HttpExchange exchange) {
