@@ -4,6 +4,7 @@ import com.sun.net.httpserver.HttpExchange;
 
 import java.io.IOException;
 import java.util.NoSuchElementException;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
 import org.jspecify.annotations.Nullable;
@@ -49,11 +50,11 @@ final class RequestCoordinator {
         switch (exchange.getRequestMethod()) {
             case GET_METHOD -> HttpResponses.sendValue(exchange, dao.get(key));
             case PUT_METHOD -> {
-                byte @Nullable [] value = readRequestValue(exchange);
-                if (value == null) {
+                Optional<byte[]> value = readRequestValue(exchange);
+                if (value.isEmpty()) {
                     return;
                 }
-                dao.upsert(key, value);
+                dao.upsert(key, value.orElseThrow());
                 HttpResponses.sendEmpty(exchange, HttpResponses.STATUS_CREATED);
             }
             case DELETE_METHOD -> {
@@ -88,11 +89,11 @@ final class RequestCoordinator {
         int ack,
         ClusterTopology topology
     ) throws IOException {
-        byte @Nullable [] value = readRequestValue(exchange);
-        if (value == null) {
+        Optional<byte[]> value = readRequestValue(exchange);
+        if (value.isEmpty()) {
             return;
         }
-        int confirmed = countWriteAcks(key, topology, value, false, ack);
+        int confirmed = countWriteAcks(key, topology, value.orElseThrow(), false, ack);
         HttpResponses.sendEmpty(
             exchange,
             confirmed >= ack ? HttpResponses.STATUS_CREATED : HttpResponses.STATUS_UNAVAILABLE
@@ -176,13 +177,13 @@ final class RequestCoordinator {
         }
     }
 
-    private static byte @Nullable [] readRequestValue(HttpExchange exchange) throws IOException {
+    private static Optional<byte[]> readRequestValue(HttpExchange exchange) throws IOException {
         byte[] value = exchange.getRequestBody().readNBytes(MAX_VALUE_SIZE + 1);
         if (value.length > MAX_VALUE_SIZE) {
             HttpResponses.sendEmpty(exchange, HttpResponses.STATUS_PAYLOAD_TOO_LARGE);
-            return null;
+            return Optional.empty();
         }
-        return value;
+        return Optional.of(value);
     }
 
     private static boolean isReplicaRequest(HttpExchange exchange) {
